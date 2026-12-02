@@ -3,6 +3,10 @@ jest.mock('../src/repositories/posts.repository');
 const request = require('supertest');
 const app = require('../src/app');
 const postsRepository = require('../src/repositories/posts.repository');
+const { signToken } = require('../src/services/token.service');
+
+const token = signToken({ id: 1, name: 'Prof. Ana', email: 'ana@escola.com' });
+const auth = { Authorization: `Bearer ${token}` };
 
 const samplePost = {
   id: 1,
@@ -70,7 +74,7 @@ describe('POST /posts', () => {
   it('cria um post com sucesso', async () => {
     postsRepository.create.mockResolvedValue(samplePost);
 
-    const res = await request(app).post('/posts').send({
+    const res = await request(app).post('/posts').set(auth).send({
       title: samplePost.title,
       content: samplePost.content,
       author: samplePost.author,
@@ -80,8 +84,19 @@ describe('POST /posts', () => {
     expect(res.body).toEqual(samplePost);
   });
 
+  it('retorna 401 sem token', async () => {
+    const res = await request(app).post('/posts').send({
+      title: samplePost.title,
+      content: samplePost.content,
+      author: samplePost.author,
+    });
+
+    expect(res.status).toBe(401);
+    expect(postsRepository.create).not.toHaveBeenCalled();
+  });
+
   it('retorna 400 quando faltam campos obrigatorios', async () => {
-    const res = await request(app).post('/posts').send({ title: 'Sem conteudo' });
+    const res = await request(app).post('/posts').set(auth).send({ title: 'Sem conteudo' });
 
     expect(res.status).toBe(400);
     expect(postsRepository.create).not.toHaveBeenCalled();
@@ -93,7 +108,7 @@ describe('PUT /posts/:id', () => {
     const updated = { ...samplePost, title: 'Titulo atualizado' };
     postsRepository.update.mockResolvedValue(updated);
 
-    const res = await request(app).put('/posts/1').send({
+    const res = await request(app).put('/posts/1').set(auth).send({
       title: updated.title,
       content: samplePost.content,
       author: samplePost.author,
@@ -106,7 +121,7 @@ describe('PUT /posts/:id', () => {
   it('retorna 404 quando o post a ser atualizado nao existe', async () => {
     postsRepository.update.mockResolvedValue(null);
 
-    const res = await request(app).put('/posts/999').send({
+    const res = await request(app).put('/posts/999').set(auth).send({
       title: 'x',
       content: 'y',
       author: 'z',
@@ -116,7 +131,7 @@ describe('PUT /posts/:id', () => {
   });
 
   it('retorna 400 quando faltam campos obrigatorios', async () => {
-    const res = await request(app).put('/posts/1').send({ title: 'Sem conteudo' });
+    const res = await request(app).put('/posts/1').set(auth).send({ title: 'Sem conteudo' });
 
     expect(res.status).toBe(400);
     expect(postsRepository.update).not.toHaveBeenCalled();
@@ -127,7 +142,7 @@ describe('DELETE /posts/:id', () => {
   it('remove um post existente', async () => {
     postsRepository.remove.mockResolvedValue(true);
 
-    const res = await request(app).delete('/posts/1');
+    const res = await request(app).delete('/posts/1').set(auth);
 
     expect(res.status).toBe(204);
   });
@@ -135,7 +150,7 @@ describe('DELETE /posts/:id', () => {
   it('retorna 404 quando o post a ser removido nao existe', async () => {
     postsRepository.remove.mockResolvedValue(false);
 
-    const res = await request(app).delete('/posts/999');
+    const res = await request(app).delete('/posts/999').set(auth);
 
     expect(res.status).toBe(404);
   });

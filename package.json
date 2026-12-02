@@ -1,14 +1,16 @@
 {
   "name": "blog-api",
   "version": "1.0.0",
-  "description": "API REST de blogging para professores da rede publica - Tech Challenge Fase 02",
+  "description": "API REST de blogging para professores da rede publica - Tech Challenge Fases 02 e 03",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "jest --coverage",
     "test:integration": "jest --config jest.integration.config.js --runInBand",
-    "migrate": "node src/config/migrate.js"
+    "migrate": "node src/config/migrate.js",
+    "seed": "node src/config/seed.js",
+    "user:create": "node src/scripts/create-user.js"
   },
   "keywords": [
     "blog",
@@ -18,8 +20,10 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "cors": "^2.8.6",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.12.0",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"

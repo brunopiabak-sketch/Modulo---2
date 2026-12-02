@@ -12,10 +12,16 @@ async function findById(id) {
   return rows[0] || null;
 }
 
+function escapeLike(term) {
+  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 async function search(term) {
   const { rows } = await pool.query(
-    'SELECT * FROM posts WHERE title ILIKE $1 OR content ILIKE $1 ORDER BY created_at DESC',
-    [`%${term}%`]
+    `SELECT * FROM posts
+     WHERE unaccent(title) ILIKE unaccent($1) OR unaccent(content) ILIKE unaccent($1)
+     ORDER BY created_at DESC`,
+    [`%${escapeLike(String(term))}%`]
   );
   return rows;
 }

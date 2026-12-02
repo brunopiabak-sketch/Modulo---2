@@ -1,7 +1,25 @@
 const postsRepository = require('../repositories/posts.repository');
+const parseId = require('../utils/parseId');
 
-function isValidPayload({ title, content, author }) {
-  return Boolean(title) && Boolean(content) && Boolean(author);
+const MAX_TITLE_LENGTH = 255;
+const MAX_AUTHOR_LENGTH = 255;
+
+function isFilledString(value) {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function validatePayload({ title, content, author } = {}) {
+  if (!isFilledString(title) || !isFilledString(content) || !isFilledString(author)) {
+    return 'title, content and author are required.';
+  }
+  if (title.trim().length > MAX_TITLE_LENGTH || author.trim().length > MAX_AUTHOR_LENGTH) {
+    return 'title and author must have at most 255 characters.';
+  }
+  return null;
+}
+
+function normalizePayload({ title, content, author }) {
+  return { title: title.trim(), content: content.trim(), author: author.trim() };
 }
 
 async function list(req, res, next) {
@@ -28,7 +46,8 @@ async function search(req, res, next) {
 
 async function getById(req, res, next) {
   try {
-    const post = await postsRepository.findById(req.params.id);
+    const id = parseId(req.params.id);
+    const post = id ? await postsRepository.findById(id) : null;
     if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
@@ -40,10 +59,11 @@ async function getById(req, res, next) {
 
 async function create(req, res, next) {
   try {
-    if (!isValidPayload(req.body)) {
-      return res.status(400).json({ error: 'title, content and author are required.' });
+    const error = validatePayload(req.body);
+    if (error) {
+      return res.status(400).json({ error });
     }
-    const post = await postsRepository.create(req.body);
+    const post = await postsRepository.create(normalizePayload(req.body));
     res.status(201).json(post);
   } catch (err) {
     next(err);
@@ -52,10 +72,12 @@ async function create(req, res, next) {
 
 async function update(req, res, next) {
   try {
-    if (!isValidPayload(req.body)) {
-      return res.status(400).json({ error: 'title, content and author are required.' });
+    const error = validatePayload(req.body);
+    if (error) {
+      return res.status(400).json({ error });
     }
-    const post = await postsRepository.update(req.params.id, req.body);
+    const id = parseId(req.params.id);
+    const post = id ? await postsRepository.update(id, normalizePayload(req.body)) : null;
     if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
@@ -67,7 +89,8 @@ async function update(req, res, next) {
 
 async function remove(req, res, next) {
   try {
-    const deleted = await postsRepository.remove(req.params.id);
+    const id = parseId(req.params.id);
+    const deleted = id ? await postsRepository.remove(id) : false;
     if (!deleted) {
       return res.status(404).json({ error: 'Post not found.' });
     }

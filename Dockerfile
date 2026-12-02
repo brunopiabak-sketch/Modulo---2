@@ -13,6 +13,7 @@ CMD ["npx", "nodemon", "--legacy-watch", "src/server.js"]
 
 # ---- production: imagem enxuta, usada em CI/CD e implantacao ----
 FROM base AS production
+ENV NODE_ENV=production
 RUN npm install --omit=dev
 COPY --chown=node:node src ./src
 COPY --chown=node:node db ./db

@@ -1,185 +1,255 @@
-# Blog API — Tech Challenge Fase 02
+# Blog dos Professores — Tech Challenge (Fases 02 e 03)
 
-API REST para a aplicação de blogging usada por professores da rede pública
-para publicar aulas. Back-end em Node.js/Express com persistência em
-PostgreSQL. Sem autenticação (fora do escopo desta fase).
+Aplicação de blogging para professores e professoras da rede pública
+publicarem suas aulas. Alunos leem, buscam e comentam os posts; docentes
+autenticados criam, editam e excluem postagens.
+
+| Fase | Entrega | Onde está |
+|---|---|---|
+| 02 | API REST em Node.js/Express + PostgreSQL, Docker e CI/CD | raiz do repositório (`src/`, `db/`, `tests/`) |
+| 03 | Interface em React, login de professores e comentários | [`frontend/`](frontend/README.md) e autenticação/comentários na API |
 
 ## Arquitetura
 
 ```
-src/
-  config/
-    db.js            # pool de conexão com o Postgres (pg)
-    migrate.js        # aplica db/init.sql no banco configurado
-  repositories/
-    posts.repository.js  # acesso a dados (SQL) da entidade post
-  controllers/
-    posts.controller.js  # regras de validação e orquestração das rotas
-  routes/
-    posts.routes.js   # definição dos endpoints REST
-  app.js               # configuração do Express (middlewares, rotas, erros)
-  server.js            # ponto de entrada, sobe o servidor HTTP
-db/
-  init.sql             # DDL da tabela posts
-tests/
-  posts.test.js                     # testes unitários do controller (repository mockado)
-  integration/
-    posts.repository.test.js        # testes de integração do repository contra um Postgres real
+ Navegador (React)
+        │   /          arquivos estáticos
+        │   /api/*     proxy
+        ▼
+ ┌─────────────────┐        ┌──────────────────────┐        ┌──────────────────┐
+ │ web  (nginx:80) │──/api─►│ api (Node/Express)   │──SQL──►│ db (PostgreSQL)  │
+ │ host: 8081      │        │ host: 3000           │        │ host: 5433       │
+ └─────────────────┘        └──────────────────────┘        └──────────────────┘
 ```
 
-Camadas: **rotas → controller → repository → banco**. O controller não
-conhece SQL; o repository não conhece HTTP. Isso permite testar o
-controller mockando o repository, sem precisar de um banco real nos testes.
+- **web**: build do React servido pelo nginx. `/api/posts` é repassado para
+  `http://api:3000/posts`, então front e API ficam na mesma origem e não é
+  preciso configurar CORS.
+- **api**: Express em camadas **rotas → controller → repository → banco**,
+  com JWT nas rotas de escrita.
+- **db**: PostgreSQL 16. `db/init.sql` (tabelas) e `db/seed.sql` (dados de
+  exemplo) rodam na primeira vez que o volume é criado.
 
-## Modelo de dados
-
-Tabela única `posts`, sem relacionamentos e sem autenticação/autores como
-entidade separada (autor é apenas um campo de texto):
-
-| Coluna     | Tipo         | Descrição                  |
-|------------|--------------|-----------------------------|
-| id         | SERIAL PK    | identificador do post        |
-| title      | VARCHAR(255) | título do post                |
-| content    | TEXT         | conteúdo completo             |
-| author     | VARCHAR(255) | nome do autor (texto livre)   |
-| created_at | TIMESTAMP    | data de criação               |
-| updated_at | TIMESTAMP    | data da última edição         |
-
-## Endpoints
-
-| Método | Rota            | Descrição                                              |
-|--------|-----------------|----------------------------------------------------------|
-| GET    | `/posts`        | Lista todos os posts (mais recentes primeiro)              |
-| GET    | `/posts/search?q=termo` | Busca posts cujo título ou conteúdo contenham o termo |
-| GET    | `/posts/:id`    | Retorna um post específico                                |
-| POST   | `/posts`        | Cria um post (`title`, `content`, `author` no body)         |
-| PUT    | `/posts/:id`    | Atualiza um post existente (`title`, `content`, `author`)   |
-| DELETE | `/posts/:id`    | Remove um post                                              |
-| GET    | `/health`       | Health check                                                |
-
-Todos os campos `title`, `content` e `author` são obrigatórios em
-`POST`/`PUT`; a ausência de qualquer um retorna `400`. IDs inexistentes
-retornam `404`.
-
-### Documentação interativa (Swagger)
-
-Com a API rodando, a documentação OpenAPI fica disponível em:
-
-- `http://localhost:3000/api-docs` — Swagger UI, com todos os endpoints,
-  schemas (`Post`, `PostInput`) e a opção de executar requisições direto
-  pelo navegador.
-- `http://localhost:3000/api-docs.json` — a especificação OpenAPI 3.0 crua,
-  útil para importar em outras ferramentas (Postman, Insomnia, etc.).
-
-A especificação é gerada a partir de comentários JSDoc em
-`src/routes/posts.routes.js` (`swagger-jsdoc`), então rota e documentação
-nunca ficam dessincronizadas.
-
-### Exemplos
-
-```bash
-# criar post
-curl -X POST http://localhost:3000/posts \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Aula de Frações","content":"Hoje vamos aprender...","author":"Prof. Ana"}'
-
-# buscar
-curl "http://localhost:3000/posts/search?q=fra%C3%A7%C3%B5es"
-```
-
-## Rodando localmente
+## Como rodar
 
 ### Com Docker (recomendado)
-
-O `Dockerfile` é multi-stage, com um estágio `development` (hot-reload via
-`nodemon`) e um estágio `production` (imagem enxuta, a mesma publicada pelo
-CI/CD). Isso garante que o container rodado em produção é essencialmente o
-mesmo testado em desenvolvimento — só muda o que é instalado (`devDependencies`)
-e o comando de start.
 
 ```bash
 docker compose up --build
 ```
 
-`docker-compose.override.yml` é carregado automaticamente junto com
-`docker-compose.yml` e usa o estágio `development`, montando `./src` como
-volume — qualquer alteração em `src/` reinicia o servidor via `nodemon` sem
-precisar rebuildar a imagem. Sobe a API em `http://localhost:3000` e o
-Postgres em `localhost:5433`, já aplicando `db/init.sql` na primeira
-inicialização do container do banco.
+| Serviço | Endereço |
+|---|---|
+| Front-end | http://localhost:8081 |
+| API | http://localhost:3000 |
+| Swagger | http://localhost:3000/api-docs |
+| PostgreSQL | `localhost:5433` (usuário, senha e banco: `blog`) |
 
-Para rodar a imagem de **produção** localmente (a mesma que vai para o
-registry no CI/CD), ignore o override:
+**Login de demonstração:** `professor@escola.com` / `professor123`
+(criado pelo `db/seed.sql`, junto com 5 aulas e alguns comentários).
 
-```bash
-docker compose -f docker-compose.yml up --build
-```
+- Para usar outra porta no front: `WEB_PORT=3001 docker compose up`.
+- O `docker-compose.override.yml` roda a API em modo desenvolvimento (nodemon
+  com `./src` montado). Para a imagem de produção:
+  `docker compose -f docker-compose.yml up --build`.
+- Se você já tinha o banco da fase 02, o `init.sql` não roda de novo. Para
+  recriar tudo: `docker compose down -v` (apaga os dados). Para manter os
+  posts: `docker compose exec api npm run migrate && docker compose exec api npm run seed`.
 
 ### Sem Docker
 
-Pré-requisitos: Node.js 20+, Postgres rodando localmente.
+Precisa de Node.js 20+ para a API, Node.js 22.12+ para o front e um PostgreSQL.
 
 ```bash
-cp .env.example .env   # ajuste as credenciais se necessário
+# API
+cp .env.example .env     # ajuste o Postgres e o JWT_SECRET
 npm install
-npm run migrate        # cria a tabela posts
-npm run dev             # inicia com nodemon
+npm run migrate
+npm run seed
+npm run dev              # http://localhost:3000
+
+# Front-end (outro terminal)
+cd frontend
+npm install
+npm run dev              # http://localhost:5173
 ```
+
+### Cadastrar professores
+
+```bash
+npm run user:create -- --name "Prof. Ana Lima" --email ana@escola.com --password senhaSegura
+# com Docker:
+docker compose exec api npm run user:create -- --name "Prof. Ana Lima" --email ana@escola.com --password senhaSegura
+```
+
+## Guia de uso
+
+### Alunos (sem login)
+
+1. A página inicial lista as aulas, da mais recente para a mais antiga, com
+   título, autor, data e um resumo.
+2. A busca filtra enquanto você digita, procurando no título e no conteúdo,
+   sem diferenciar acentos ou maiúsculas. O termo fica na URL (`/?q=frações`).
+3. Clique em uma aula para ler o conteúdo completo.
+4. No fim da aula dá para deixar uma dúvida ou comentário, só com o nome.
+
+### Professores
+
+1. **Área do professor** → entrar com e-mail e senha.
+2. **Painel** (`/painel`): todos os posts, com filtro, **Editar** e **Excluir**
+   (a exclusão pede confirmação e apaga os comentários do post).
+3. **Escrever**: título, autor (já vem com o nome do professor) e conteúdo.
+   Uma linha em branco separa parágrafos; `Ctrl + Enter` publica.
+4. **Editar**: abre o post com os dados atuais. Também há um botão "Editar"
+   na própria página da aula.
+5. Logado, o professor pode remover comentários na página da aula.
+6. **Sair** fica no menu do avatar. A sessão expira em 8 horas.
+
+O painel, a criação e a edição só abrem para quem está logado. Quem tenta
+acessar essas páginas vai para o login e volta para onde estava.
+
+## Front-end
+
+React 19 + Vite, React Router, Styled Components, Context API, Formik + Yup.
+Responsivo e acessível, com identidade visual própria (papel, verde-lousa e
+marca-texto). Detalhes de estrutura, rotas, design e decisões em
+**[frontend/README.md](frontend/README.md)**.
+
+## Back-end (API)
+
+### Estrutura
+
+```
+src/
+  app.js                       Express: CORS, JSON, Swagger, rotas e erros
+  server.js                    sobe o servidor
+  config/                      conexão (db.js), Swagger, migrate e seed
+  routes/                      posts, comments e auth (com a documentação OpenAPI)
+  controllers/                 validação e respostas HTTP
+  repositories/                SQL puro, sem ORM
+  middlewares/auth.js          exige "Authorization: Bearer <token>"
+  services/token.service.js    gera e valida o JWT
+  utils/                       hash de senha (scrypt) e validação de id
+  scripts/create-user.js       cadastro de professores pela linha de comando
+db/
+  init.sql                     tabelas
+  seed.sql                     dados de demonstração
+```
+
+### Modelo de dados
+
+| Tabela | Colunas |
+|---|---|
+| `posts` | `id`, `title`, `content`, `author`, `created_at`, `updated_at` |
+| `users` | `id`, `name`, `email` (único), `password_hash`, `created_at` |
+| `comments` | `id`, `post_id` → `posts.id` (apagado junto com o post), `author`, `content`, `created_at` |
+
+### Endpoints
+
+| Método | Rota | Acesso | Descrição |
+|---|---|---|---|
+| POST | `/auth/login` | público | recebe `email` e `password`, devolve `{ token, user }` |
+| GET | `/auth/me` | professor | dados do dono do token |
+| GET | `/posts` | público | lista todos os posts |
+| GET | `/posts/search?q=termo` | público | busca no título ou conteúdo |
+| GET | `/posts/:id` | público | post completo |
+| POST | `/posts` | **professor** | cria post (`title`, `content`, `author`) |
+| PUT | `/posts/:id` | **professor** | edita post |
+| DELETE | `/posts/:id` | **professor** | exclui post e comentários |
+| GET | `/posts/:id/comments` | público | comentários do post |
+| POST | `/posts/:id/comments` | público | novo comentário (`author`, `content`) |
+| DELETE | `/posts/:id/comments/:commentId` | **professor** | remove comentário |
+| GET | `/health` | público | health check |
+
+Erros voltam como `{ "error": "mensagem" }`: `400` dados inválidos, `401` sem
+token ou credenciais erradas, `404` não encontrado.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"professor@escola.com","password":"professor123"}' | jq -r .token)
+
+curl -X POST http://localhost:3000/posts \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Aula de Frações","content":"Hoje vamos aprender...","author":"Prof. Ana"}'
+
+curl "http://localhost:3000/posts/search?q=fracoes"
+```
+
+A documentação interativa fica no Swagger (`/api-docs`, botão *Authorize*
+para o token). Também há uma coleção do Postman em `postman/`; rode o request
+"Login" primeiro para salvar o token.
+
+### Variáveis de ambiente
+
+| Variável | Uso |
+|---|---|
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | conexão com o banco |
+| `JWT_SECRET` | segredo do token (obrigatório com `NODE_ENV=production`) |
+| `JWT_EXPIRES_IN` | validade do token (padrão `8h`) |
+| `CORS_ORIGIN` | origens liberadas, separadas por vírgula (vazio libera todas) |
 
 ## Testes
 
-### Unitários
-
 ```bash
-npm test
+npm test                    # unitários com cobertura (mínimo de 20%)
+npm run test:integration    # repository contra um PostgreSQL real
 ```
 
-Executa os testes unitários (Jest + Supertest) e gera relatório de
-cobertura. O repository é mockado (`jest.mock`), então os testes não
-dependem de um banco de dados real. O limiar mínimo de cobertura
-(`jest.config.js`) é 20%, conforme exigido pelo desafio.
-
-### Integração (repository + Postgres real)
+Os unitários testam as rotas de posts com o repository mockado, incluindo o
+bloqueio sem token. Os de integração rodam o SQL de verdade. Localmente dá
+para usar o banco do Docker, de preferência em uma base separada, porque os
+testes apagam os posts:
 
 ```bash
-docker compose up -d db     # sobe apenas o banco (exposto em localhost:5433)
-PGHOST=localhost PGPORT=5433 PGUSER=blog PGPASSWORD=blog PGDATABASE=blogdb npm run migrate
-PGHOST=localhost PGPORT=5433 PGUSER=blog PGPASSWORD=blog PGDATABASE=blogdb npm run test:integration
+docker compose exec db psql -U blog -d blogdb -c "CREATE DATABASE blogtest"
+PGHOST=localhost PGPORT=5433 PGUSER=blog PGPASSWORD=blog PGDATABASE=blogtest npm run migrate
+PGHOST=localhost PGPORT=5433 PGUSER=blog PGPASSWORD=blog PGDATABASE=blogtest npm run test:integration
 ```
-
-Esses testes rodam as queries SQL do `posts.repository.js` de verdade
-(criação, edição, exclusão e busca), cobrindo a lógica que os testes
-unitários do controller não alcançam por mockarem o repository.
-
-> O banco do `docker-compose.yml` é exposto na porta **5433** do host (não
-> 5432) para não colidir com uma instância local de Postgres que já esteja
-> rodando na máquina. A comunicação interna entre os serviços `api` e `db`
-> continua na porta 5432 padrão, só a porta publicada no host muda.
 
 ## CI/CD
 
-`.github/workflows/ci.yml` roda em push/PR para `main` com três jobs:
+`.github/workflows/ci.yml` roda em push e pull request para `main`:
 
-1. **unit-test**: instala dependências e executa `npm test` (com cobertura).
-2. **integration-test**: sobe um Postgres como *service container*, aplica
-   a migração e executa `npm run test:integration` contra o banco real.
-3. **docker-build-push**: (somente em push para `main`, após os dois jobs
-   de teste passarem) builda a imagem Docker e publica em
-   `ghcr.io/<owner>/<repo>` com as tags `latest` e o SHA do commit,
-   usando o `GITHUB_TOKEN` padrão do Actions (sem necessidade de secrets
-   adicionais). Esse é o passo de deploy automatizado exigido pelo
-   desafio — a imagem publicada fica pronta para ser puxada por qualquer
-   ambiente (`docker pull ghcr.io/<owner>/<repo>:latest`).
+1. **unit-test**: testes unitários da API.
+2. **integration-test**: sobe um PostgreSQL, aplica a migração e roda os testes de integração.
+3. **frontend-build**: instala e gera o build do front-end.
+4. **docker-build-push**: só em push para `main` e depois dos anteriores;
+   publica no GitHub Container Registry as imagens `ghcr.io/<owner>/<repo>`
+   (API) e `ghcr.io/<owner>/<repo>-web` (front), com as tags `latest` e o SHA
+   do commit.
 
-## Desafios e decisões da equipe
+## Decisões e desafios
 
-- Optamos por **PostgreSQL** com SQL puro via `pg` (sem ORM) para manter o
-  modelo de dados mínimo e explícito, já que o desafio pede apenas uma
-  entidade (post).
-- A busca (`/posts/search`) usa `ILIKE` para casar termos no título ou
-  conteúdo de forma case-insensitive.
-- A rota `/posts/search` é registrada antes de `/posts/:id` para evitar que
-  o Express interprete `search` como um `:id`.
-- Autenticação/autorização (professor vs. aluno) não foi implementada
-  nesta fase, conforme escopo definido para este back-end; todos os
-  endpoints estão publicamente acessíveis.
+### Fase 02
+
+- PostgreSQL com SQL puro (`pg`), sem ORM, já que o modelo é pequeno.
+- `/posts/search` é registrada antes de `/posts/:id` para o Express não
+  tratar `search` como id.
+
+### Fase 03
+
+- **Login também na API.** Esconder botões no React não impede ninguém de
+  chamar `DELETE /posts/1` direto. Por isso a API passou a exigir token nas
+  rotas de escrita, e o front só acompanha essa regra.
+- **scrypt** (nativo do Node) para as senhas, evitando dependências com
+  compilação nativa na imagem Alpine.
+- **Token no `localStorage`**: simples e funciona bem com o proxy. O risco é
+  XSS; o React escapa todo conteúdo e o token expira em 8 horas.
+- **Proxy `/api`** no nginx e no Vite, para o front nunca depender da URL da
+  API nem de CORS.
+- **Busca sem acento**: alunos digitam "fracoes" em vez de "frações" e o
+  `ILIKE` não encontrava. Usei a extensão `unaccent` do Postgres.
+- **Logout em página protegida**: ao sair estando no painel, a rota protegida
+  percebia o logout antes da navegação e mandava para o login. Resolvi
+  aplicando as duas mudanças juntas com `startTransition`.
+- **Comentários sem login**: os alunos não têm conta. Para evitar abuso há
+  limite de tamanho e o professor pode remover comentários.
+- **Visual próprio**: em vez de um template genérico, segui a ideia de
+  caderno escolar (papel, verde-lousa e marca-texto), com tipografia
+  editorial e foco em leitura confortável no celular.
+
+<!--
+Relato: como foi desenvolver o projeto sozinho, como organizei o trabalho
+entre as fases, aprendizados e dificuldades durante o desenvolvimento.
+-->

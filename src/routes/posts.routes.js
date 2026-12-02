@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const postsController = require('../controllers/posts.controller');
+const { requireAuth } = require('../middlewares/auth');
 
 const router = Router();
 
@@ -84,7 +85,9 @@ router.get('/posts', postsController.list);
  * @openapi
  * /posts:
  *   post:
- *     summary: Cria uma nova postagem
+ *     summary: Cria uma nova postagem (somente professores autenticados)
+ *     security:
+ *       - bearerAuth: []
  *     tags: [Posts]
  *     requestBody:
  *       required: true
@@ -105,14 +108,22 @@ router.get('/posts', postsController.list);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Token ausente, invalido ou expirado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  */
-router.post('/posts', postsController.create);
+router.post('/posts', requireAuth, postsController.create);
 
 /**
  * @openapi
  * /posts/{id}:
  *   put:
- *     summary: Edita uma postagem existente
+ *     summary: Edita uma postagem existente (somente professores autenticados)
+ *     security:
+ *       - bearerAuth: []
  *     tags: [Posts]
  *     parameters:
  *       - in: path
@@ -145,14 +156,22 @@ router.post('/posts', postsController.create);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Token ausente, invalido ou expirado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  */
-router.put('/posts/:id', postsController.update);
+router.put('/posts/:id', requireAuth, postsController.update);
 
 /**
  * @openapi
  * /posts/{id}:
  *   delete:
- *     summary: Exclui uma postagem
+ *     summary: Exclui uma postagem (somente professores autenticados)
+ *     security:
+ *       - bearerAuth: []
  *     tags: [Posts]
  *     parameters:
  *       - in: path
@@ -169,7 +188,13 @@ router.put('/posts/:id', postsController.update);
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
+ *       401:
+ *         description: Token ausente, invalido ou expirado
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
  */
-router.delete('/posts/:id', postsController.remove);
+router.delete('/posts/:id', requireAuth, postsController.remove);
 
 module.exports = router;
